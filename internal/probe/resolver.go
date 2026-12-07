@@ -66,6 +66,10 @@ func ResolvePublicIPs(ctx context.Context, host string, max int) ([]netip.Addr, 
 		if !ok {
 			continue
 		}
+		// Resolver answers may carry IPv4 addresses in 16-byte IPv4-mapped
+		// form (AAAA ::ffff:a.b.c.d, or IP literals). Canonicalise so the
+		// IPv4 blocklist applies and the dial uses the real address family.
+		addr = addr.Unmap()
 		all = append(all, addr.String())
 		if isBlockedAddr(addr) {
 			blocked++
@@ -116,7 +120,10 @@ func isBlockedAddr(addr netip.Addr) bool {
 	if !addr.IsValid() {
 		return true
 	}
-	if _, ok := blockedExact[addr.Unmap()]; ok {
+	// netip.Prefix.Contains never matches an IPv4-mapped IPv6 address against
+	// an IPv4 prefix, so compare the unmapped address.
+	addr = addr.Unmap()
+	if _, ok := blockedExact[addr]; ok {
 		return true
 	}
 	for _, p := range blockedPrefixes {
